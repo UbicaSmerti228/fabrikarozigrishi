@@ -35,3 +35,9 @@ body.large header,body.large aside,body.large #targets{display:none}body.large m
 @media(min-width:801px) and (max-width:1399px){#panel h2{font-size:1.09rem}#panel .link{font-size:.84rem}}
 
 #sourceMode:not(:empty){margin:14px 0 18px}.selectedItem .upload{max-width:100%;white-space:normal;text-align:center;padding:8px 12px}.selectedItem>div+div{min-width:0}
+
+.retouch{margin-top:12px;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.retouch summary{cursor:pointer;color:#b94308;font-weight:600;font-size:.94rem}
+.retouch label{display:flex;align-items:center;gap:12px}.retouch input{min-width:0;flex:1;accent-color:var(--orange)}
+.retouch canvas{display:block;width:min(100%,36dvh);height:auto;margin:10px auto 12px;border-radius:10px;touch-action:none;cursor:crosshair}
+.retouch .row{gap:10px;flex-wrap:wrap}.retouch .link{font-size:.87rem}

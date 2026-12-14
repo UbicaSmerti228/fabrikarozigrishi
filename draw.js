@@ -15,54 +15,54 @@ function formatDate(str,year=false){
 }
 function initial(){return {products:[product(27),product(17),product(95)],date:sunday(),serving:'board',shadow:100,theme:0,ink:'#25100a',accent:'#bf4306',logo:100,
  text:{headline:'Розыгрыш',subtitle:'3 вкусных приза',brand:'от Фабрики Суши!',action:'Участвуй',benefit:'и выигрывай вкусные призы!',like:'Поставь лайк\nэтой записи',join:'Подпишись\nна нас в ВК',share:'Сделай репост\nк себе на страницу',result:'Итоги',wish:'Желаем удачи!'}}}
+// Adapt local contrast in luminance only. Keep the original RGB differences, the
+// alpha plane and the highlights intact. Ignore the background at the silhouette.
+function refineTexture(a,w,h){
+ const stride=w+1,rows=h+1;
+ const values=new Float32Array(w*h),sum=new Float64Array(stride*rows),weight=new Uint32Array(stride*rows);
+ for(let y=0;y<h;y++){
+  let row=0,count=0;
+  for(let x=0;x<w;x++){
+   const k=y*w+x,i=k*4,j=(y+1)*stride+x+1;
+   if(a[i+3]>=240){
+    row+=values[k]=.26*a[i]+.65*a[i+1]+.09*a[i+2];count++;
+   }
+   sum[j]=sum[j-stride]+row;weight[j]=weight[j-stride]+count
+  }
+ }
+ function average(x,y,r,center){
+  const u=Math.max(0,x-r),v=Math.min(w,x+r+1),top=Math.max(0,y-r)*stride,bot=Math.min(h,y+r+1)*stride;
+  const n=weight[bot+v]-weight[bot+u]-weight[top+v]+weight[top+u];
+  return n?(sum[bot+v]-sum[bot+u]-sum[top+v]+sum[top+u])/n:center
+ }
+ const fine=Math.max(1,Math.round(w/540)),broad=Math.round(6*w/540);
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  const k=y*w+x,i=k*4;
+  if(a[i+3]<240)continue;
+  const center=values[k],near=average(x,y,fine,center),wide=average(x,y,broad,center);
+  const texture=center-near,structure=near-wide;
+  // Suppress compression noise and taper the boost at high-contrast boundaries.
+  const fineGain=texture*.54*Math.min(1,Math.abs(texture)/6)/(1+(texture/33)**2);
+  const coarseGain=structure*.225/(1+(structure/57)**2);
+  const delta=Math.round(fineGain+coarseGain);
+  const gain=Math.max(-Math.min(a[i],a[i+1],a[i+2]),Math.min(255-Math.max(a[i],a[i+1],a[i+2]),delta));
+  a[i]+=gain;a[i+1]+=gain;a[i+2]+=gain
+ }
+}
+
 // Treat texture and lighting separately so all catalogue items keep their original detail.
 function makeDish(img,mask,dish){
  const w=img.naturalWidth||img.width,h=img.naturalHeight||img.height;
  dish.width=w;dish.height=h;
  const ctx=dish.getContext('2d',{willReadFrequently:true});
  ctx.imageSmoothingQuality='high';
- ctx.drawImage(img,0,0,w,h);
+ ctx.imageSmoothingEnabled=false;ctx.drawImage(img,0,0);ctx.imageSmoothingEnabled=true;
  ctx.globalCompositeOperation='destination-in';
  ctx.drawImage(mask,0,0,w,h);
  ctx.globalCompositeOperation='source-over';
  const pixels=ctx.getImageData(0,0,w,h),a=pixels.data;
  if(a.length!==w*h*4)return dish;
- const luma=new Float32Array(w*h);
- let mid=0,count=0;
- for(let k=0,i=0;k<luma.length;k++,i+=4){
-  const y=luma[k]=a[i]*.26+a[i+1]*.64+a[i+2]*.10;
-  if(a[i+3]>230){mid+=y;count++}
- }
- // Preserve the character of dark sauces and highlights in white rice.
- const balance=Math.max(-7,Math.min(7,(140-mid/(count||1))*.18));
- for(let k=0,i=0;k<luma.length;k++,i+=4){
-  const alpha=a[i+3];if(!alpha)continue;
-  const y=luma[k],x=k%w,v=Math.floor(k/w);
-  let detail=0,edge=0;
-  if(x>1&&x<w-2&&v>1&&v<h-2){
-   const near=((luma[k-1]+luma[k+1]+luma[k+w]+luma[k-w])*2+
-    luma[k-2]+luma[k+2]+luma[k-w*2]+luma[k+w*2])/12;
-   const above=a[i-w*4+3],below=a[i+w*4+3],left=a[i-4+3],right=a[i+4+3];
-   if(Math.min(above,below,left,right)>235&&a[i-8+3]>225&&a[i+8+3]>225&&a[i-w*8+3]>225&&a[i+w*8+3]>225)
-    detail=(y-near)*.15/(1+Math.abs(y-near)/22);
-   edge=((below-above)*.7+(right-left)*.45)/255;
-  }
-  const tone=y/255,mids=4*tone*(1-tone),light=(.48-x/w)*.055+(.49-v/h)*.105;
-  // Sample the cutout on each side of the light axis to round the exposed edges.
-  let shade=0;
-  if(x>=8&&x<w-8&&v>=12&&v<h-12){
-   for(let j=1;j<=6;j++){
-    const step=4*(Math.round(1.3*j)+2*j*w);
-    shade+=(7-j)*((255-a[i-step+3])*.32-(255-a[i+step+3]))/5355;
-   }
-  }
-  const gain=mids*(balance+light*76+(tone-.48)*15+edge*10)+detail+shade*(15+y*.14);
-  const sat=1+.035*mids;
-  const r=y+(a[i]-y)*sat+gain+3*mids,g=y+(a[i+1]-y)*sat+gain,b=y+(a[i+2]-y)*sat+gain-4*mids;
-  a[i]=r;a[i+1]=g;a[i+2]=b;
-  // Remove trace outlines from the old tabletop, retaining subpixel coverage.
-  a[i+3]=Math.min(255,Math.max(0,(alpha-16)*1.06));
- }
+ refineTexture(a,w,h);
  ctx.putImageData(pixels,0,0);dish.shade=softShadow(dish,a,w,h);return dish
 }
 

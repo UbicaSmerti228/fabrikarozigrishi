@@ -37,6 +37,60 @@ function choose(i){
  $('#edit').onclick=()=>custom(i);$('#new').onclick=()=>custom(i,null,true);input.oninput=results;input.onkeydown=e=>{if(e.key==='Enter')res.querySelector('button')?.click()};
  $$('[data-cat]').forEach(n=>n.onclick=()=>{cat=n.dataset.cat;results()});results();if(innerWidth>800)input.focus()
 }
+function addBrush(parent,p,refresh){
+ const tool=document.createElement('details');
+ tool.className='retouch';
+ tool.innerHTML='<summary>Вернуть детали</summary><p class="muted">Фон затемнён. Проведите по пропавшей части блюда, чтобы вернуть её из исходного фото.</p><div class="serving"><button type="button" aria-pressed="true">Вернуть</button><button type="button" aria-pressed="false">Стереть</button></div><label>Размер кисти <input type="range" min="5" max="90" value="34"></label><canvas width="540" height="720" aria-label="Ретушь границ блюда"></canvas><div class="row"><button type="button" class="link">Отменить штрих</button><button type="button" class="link">Сбросить кисть</button></div>';
+ parent.append(tool);
+ const canvas=tool.querySelector('canvas'),ctx=canvas.getContext('2d');
+ const [restore,erase,undoStroke,reset]=tool.querySelectorAll('button'),size=tool.querySelector('input');
+ const food=document.createElement('canvas');food.width=540;food.height=720;
+ const fc=food.getContext('2d');
+ let source,mask,sign=1,active=null,stroke;
+ function select(v){
+  sign=v;restore.setAttribute('aria-pressed',v>0);erase.setAttribute('aria-pressed',v<0)
+ }
+ restore.onclick=()=>select(1);erase.onclick=()=>select(-1);
+ function draw(){
+  undoStroke.disabled=reset.disabled=!p.strokes?.length;
+  if(!mask)return;
+  fc.clearRect(0,0,540,720);fc.drawImage(source,0,0,540,720);
+  fc.globalCompositeOperation='destination-in';fc.drawImage(adjustedMask(mask,p.strokes),0,0);fc.globalCompositeOperation='source-over';
+  ctx.fillStyle='#141820';ctx.fillRect(0,0,540,720);ctx.globalAlpha=.35;
+  ctx.drawImage(source,0,0,540,720);ctx.globalAlpha=1;ctx.drawImage(food,0,0);
+  if(active!==null){
+   ctx.lineWidth=2;ctx.strokeStyle='white';ctx.beginPath();
+   ctx.arc(stroke.at(-2),stroke.at(-1),Math.abs(stroke[0])/2,0,Math.PI*2);ctx.stroke()
+  }
+ }
+ undoStroke.onclick=()=>{p.strokes=(p.strokes||[]).slice(0,-1);draw();refresh()};
+ reset.onclick=()=>{p.strokes=[];draw();refresh()};
+ tool.ontoggle=async()=>{
+  if(!tool.open||mask)return;
+  try{[source,mask]=await Promise.all([load(photo(p)),load(maskUrl(p))]);draw()}
+  catch{tool.open=false;show('Не удалось загрузить фото. Откройте кисть ещё раз.')}
+ };
+ function point(e){
+  const b=canvas.getBoundingClientRect();
+  return [Math.round((e.clientX-b.left)*540/b.width),Math.round((e.clientY-b.top)*720/b.height)]
+ }
+ canvas.onpointerdown=e=>{
+  if(!mask||active!==null||e.button!==0)return;
+  active=e.pointerId;canvas.setPointerCapture(active);
+  stroke=[sign*+size.value,...point(e)];p.strokes=[...(p.strokes||[]),stroke];draw()
+ };
+ canvas.onpointermove=e=>{
+  if(active!==e.pointerId)return;
+  const [x,y]=point(e);if(Math.hypot(x-stroke.at(-2),y-stroke.at(-1))<2)return;
+  stroke.push(x,y);draw()
+ };
+ canvas.onlostpointercapture=canvas.onpointerup=canvas.onpointercancel=e=>{
+  if(active!==e.pointerId)return;
+  active=null;draw();refresh()
+ };
+ draw()
+}
+
 function custom(i,item,blank=false){
  const p=blank?{name:'',img:'',size:'',x:50,y:50,zoom:100}:{...(item||s.products[i])};
  const sizes=byId(p.id)?.[3]||[];
@@ -55,6 +109,7 @@ function custom(i,item,blank=false){
    source.innerHTML='<div class="serving"><button type="button" id="cutout" aria-pressed="'+auto+'">Блюдо</button><button type="button" id="photoOriginal" aria-pressed="'+!auto+'">Исходное фото</button></div>';
    $('#cutout').onclick=()=>{p.original=false;controls();crop()};
    $('#photoOriginal').onclick=()=>{p.original=true;controls();crop()};
+   if(auto)addBrush(source,p,crop);
    if(auto&&s.serving!=='bare'&&!['salaty','wok'].includes(byId(p.id)[2]))
     controlList.push(['Ракурс доски','depth',p.depth||autoFit[p.id][3],55,100])
   }

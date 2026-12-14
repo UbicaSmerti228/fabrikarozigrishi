@@ -29,14 +29,37 @@ function load(url){
  if(!cache.has(url))cache.set(url,new Promise((resolve,reject)=>{let im=new Image();im.onload=()=>resolve(im);im.onerror=()=>{cache.delete(url);reject(Error(url))};im.src=url}));
  return cache.get(url)
 }
+// Store just the strokes, in the same 540 × 720 coordinate system as the masks.
+function maskStroke(c,stroke){
+ const [width,x,y,...xy]=stroke;
+ c.save();c.lineWidth=Math.abs(width);c.lineJoin=c.lineCap='round';
+ c.globalCompositeOperation=width<0?'destination-out':'source-over';
+ c.beginPath();c.moveTo(x,y);c.lineTo(x+.01,y);
+ for(let i=0;i<xy.length;i+=2)c.lineTo(xy[i],xy[i+1]);
+ c.stroke();c.restore()
+}
+function adjustedMask(mask,strokes){
+ if(!strokes?.length)return mask;
+ const layer=document.createElement('canvas');layer.width=540;layer.height=720;
+ const c=layer.getContext('2d');c.drawImage(mask,0,0);
+ for(const stroke of strokes)maskStroke(c,stroke);
+ return layer
+}
+
 const dishes=new Map();
+const maskUrl=p=>'masks/'+p.id+'.png?v=5';
 async function dish(p){
  if(usePhoto(p)||!autoFit[p.id])return load(photo(p));
- if(!dishes.has(p.id)){
+ const strokes=p.strokes?.length?JSON.stringify(p.strokes):'';
+ const key=p.id+':'+strokes;
+ if(!dishes.has(key)){
   if(dishes.size>=12)dishes.delete(dishes.keys().next().value);
-  dishes.set(p.id,Promise.all([load(photo(p)),load('masks/'+p.id+'.png')]).then(([image,mask])=>makeDish(image,mask,document.createElement('canvas'))).catch(err=>{dishes.delete(p.id);throw err}))
+  dishes.set(key,Promise.all([load(photo(p)),load(maskUrl(p))]).then(([image,mask])=>{
+   const matte=strokes?adjustedMask(mask,JSON.parse(strokes)):mask;
+   return makeDish(image,matte,document.createElement('canvas'))
+  }).catch(err=>{dishes.delete(key);throw err}))
  }
- return dishes.get(p.id)
+ return dishes.get(key)
 }
 const core=Promise.all([load('paper.png'),load('board.png'),load('brand.png').then(im=>brandLayer(im,document.createElement('canvas'))),document.fonts.load('700 100px Poster','РОЗЫГРЫШ')]);
 function paint(){
