@@ -31,7 +31,7 @@ function load(url){
 }
 const dishes=new Map();
 async function dish(p){
- if(p.img||!autoFit[p.id])return load(photo(p));
+ if(usePhoto(p)||!autoFit[p.id])return load(photo(p));
  if(!dishes.has(p.id)){
   if(dishes.size>=12)dishes.delete(dishes.keys().next().value);
   dishes.set(p.id,Promise.all([load(photo(p)),load('masks/'+p.id+'.png')]).then(([image,mask])=>makeDish(image,mask,document.createElement('canvas'))).catch(err=>{dishes.delete(p.id);throw err}))

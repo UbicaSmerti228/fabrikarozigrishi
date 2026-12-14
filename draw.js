@@ -1,6 +1,7 @@
 'use strict';
 const byId=id=>catalog.find(r=>r[0]===+id);
-const product=(id,size)=>({id,name:byId(id)[1],size:size||byId(id)[3][0]||'',zoom:byId(id)[2]==='pizza'?106:100,x:50,y:67});
+const photoCrop=id=>[55,56,57].includes(id)?{x:0,y:40,zoom:119}:{zoom:byId(id)?.[2]==='pizza'?106:100,x:50,y:67};
+const product=(id,size)=>({id,name:byId(id)[1],size:size||byId(id)[3][0]||'',...photoCrop(id)});
 const photo=p=>p.img||'menu/'+p.id+'.webp';
 const title=p=>[p.name,p.size].filter(Boolean).join(' ');
 const keys={headline:'Заголовок',subtitle:'Подзаголовок',brand:'Организатор',action:'Призыв к участию',benefit:'Вторая строка',like:'Условие 1',join:'Условие 2',share:'Условие 3',result:'Подпись перед датой',wish:'Пожелание'};
@@ -16,7 +17,7 @@ function initial(){return {products:[product(27),product(17),product(95)],date:s
  text:{headline:'Розыгрыш',subtitle:'3 вкусных приза',brand:'от Фабрики Суши!',action:'Участвуй',benefit:'и выигрывай вкусные призы!',like:'Поставь лайк\nэтой записи',join:'Подпишись\nна нас в ВК',share:'Сделай репост\nк себе на страницу',result:'Итоги',wish:'Желаем удачи!'}}}
 // Treat texture and lighting separately so all catalogue items keep their original detail.
 function makeDish(img,mask,dish){
- const w=540,h=720;
+ const w=img.naturalWidth||img.width,h=img.naturalHeight||img.height;
  dish.width=w;dish.height=h;
  const ctx=dish.getContext('2d',{willReadFrequently:true});
  ctx.imageSmoothingQuality='high';
@@ -43,7 +44,7 @@ function makeDish(img,mask,dish){
     luma[k-2]+luma[k+2]+luma[k-w*2]+luma[k+w*2])/12;
    const above=a[i-w*4+3],below=a[i+w*4+3],left=a[i-4+3],right=a[i+4+3];
    if(Math.min(above,below,left,right)>235&&a[i-8+3]>225&&a[i+8+3]>225&&a[i-w*8+3]>225&&a[i+w*8+3]>225)
-    detail=Math.max(-10,Math.min(10,(y-near)*.39));
+    detail=(y-near)*.15/(1+Math.abs(y-near)/22);
    edge=((below-above)*.7+(right-left)*.45)/255;
   }
   const tone=y/255,mids=4*tone*(1-tone),light=(.48-x/w)*.055+(.49-v/h)*.105;
@@ -55,20 +56,62 @@ function makeDish(img,mask,dish){
     shade+=(7-j)*((255-a[i-step+3])*.32-(255-a[i+step+3]))/5355;
    }
   }
-  const gain=mids*(balance+light*94+(tone-.48)*23+edge*15)+detail+shade*(24+y*.19);
-  const sat=1+.095*mids;
-  const r=y+(a[i]-y)*sat+gain+5*mids,g=y+(a[i+1]-y)*sat+gain,b=y+(a[i+2]-y)*sat+gain-7*mids;
+  const gain=mids*(balance+light*76+(tone-.48)*15+edge*10)+detail+shade*(15+y*.14);
+  const sat=1+.035*mids;
+  const r=y+(a[i]-y)*sat+gain+3*mids,g=y+(a[i+1]-y)*sat+gain,b=y+(a[i+2]-y)*sat+gain-4*mids;
   a[i]=r;a[i+1]=g;a[i+2]=b;
   // Remove trace outlines from the old tabletop, retaining subpixel coverage.
   a[i+3]=Math.min(255,Math.max(0,(alpha-16)*1.06));
  }
- ctx.putImageData(pixels,0,0);return dish
+ ctx.putImageData(pixels,0,0);dish.shade=softShadow(dish,a,w,h);return dish
+}
+
+// Build soft penumbra once per cutout. Blurring an alpha plane avoids repainting the food
+// at its transparent edge. A separable running sum keeps the work independent of radius.
+function softShadow(dish,rgba,w,h){
+ const sw=310,sh=400,base=new Float32Array(sw*sh);
+ for(let y=0;y<360;y++)for(let x=0;x<270;x++){
+  const i=(Math.floor((y+.5)*h/360)*w+Math.floor((x+.5)*w/270))*4;
+  base[(y+20)*sw+x+20]=rgba[i+3]/255
+ }
+ const plane=dish.ownerDocument?dish.ownerDocument.createElement('canvas'):new dish.constructor(sw,sh);
+ plane.width=sw;plane.height=sh;
+ const ctx=plane.getContext('2d'),px=ctx.createImageData(sw,sh),a=px.data;
+ function blur(input,r){
+  const tmp=new Float32Array(input.length),out=new Float32Array(input.length),n=2*r+1;
+  for(let y=0;y<sh;y++){
+   let f=0;
+   for(let x=-r;x<sw;x++){
+    if(x+r<sw)f+=input[y*sw+x+r];
+    if(x>r)f-=input[y*sw+x-r-1];
+    if(x>=0)tmp[y*sw+x]=f/n
+   }
+  }
+  for(let x=0;x<sw;x++){
+   let f=0;
+   for(let y=-r;y<sh;y++){
+    if(y+r<sh)f+=tmp[(y+r)*sw+x];
+    if(y>r)f-=tmp[(y-r-1)*sw+x];
+    if(y>=0)out[y*sw+x]=f/n
+   }
+  }
+  return out
+ }
+ const contact=blur(base,1),near=blur(blur(contact,2),2),far=blur(blur(near,5),5);
+ for(let y=10;y<sh;y++)for(let x=6;x<sw;x++){
+  const i=y*sw+x,j=4*i;
+  const opacity=1-(1-.58*contact[i-2*sw-1])*(1-.48*near[i-5*sw-3])*(1-.33*far[i-9*sw-5]);
+  a[j]=49;a[j+1]=18;a[j+2]=4;a[j+3]=opacity*255
+ }
+ ctx.putImageData(px,0,0);return plane
 }
 
 function stops(g,colors){colors.forEach(([p,color])=>g.addColorStop(p,color));return g}
 function disk(c,x,y,r){c.beginPath();c.arc(x,y,r,0,2*Math.PI)}
+// Boxes are photographed with their packaging at the edge of the frame.
+function usePhoto(p){return !!p.img||(p.original??[55,56,57].includes(p.id))}
 function placePrize(c,p,im,board,x,y,mode,strength=100){
- const fit=!p.img&&autoFit[p.id];
+ const fit=!usePhoto(p)&&autoFit[p.id];
  const category=byId(p.id)?.[2],pizza=category==='pizza',plate=['salaty','wok'].includes(category);
  const showWood=mode!=='bare'&&!plate&&fit;
  const density=Math.abs(c.getTransform().a)||1,amount=strength/100;
@@ -77,29 +120,32 @@ function placePrize(c,p,im,board,x,y,mode,strength=100){
   c.shadowColor='rgba('+(warm?'85,32,5,':'37,12,2,')+Math.min(.96,opacity*amount)+')';
   c.shadowBlur=blur*density;c.shadowOffsetX=dx*density;c.shadowOffsetY=dy*density;
  }
- c.save();c.translate(x,y);
+ const depth=(p.depth||fit?.[3]||93)/100;
+ const rim=9+Math.max(0,.94-depth)*29;
+ c.save();c.translate(x,y);c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';
  if(showWood){
+  c.translate(0,(.94-depth)*25);
   c.save();
-  c.scale(1,.927);
+  c.scale(1,depth);
   c.fillStyle='#653211';
   // Wide reflected light, penumbra, then hard contact at the board's foot.
-  disk(c,0,10,198);
+  disk(c,0,rim/depth,198);
   cast(.36,31,9,16,true);c.fill();
   cast(.52,13,5,8);c.fill();
   cast(.76,3.8,1,2.4);c.fill();
   cast(0,0,0,0);
   // Extend the real grain down the sawn edge and shade the visible side.
-  c.save();disk(c,0,10,199);c.clip();c.fillRect(-201,-194,402,407);
-  c.drawImage(board,-207,-199,417,417);
+  c.save();disk(c,0,rim/depth,199);c.clip();c.fillRect(-201,-200,402,460);
+  c.drawImage(board,-207,-199,417,410+rim/depth);
   c.fillStyle=stops(c.createLinearGradient(-201,0,201,0),[
    [0,'#2c10034a'],[.11,'#5d220452'],[.30,'#40130077'],[.62,'#2f0d029d'],[.94,'#240700bc'],[1,'#2f1209a8']]);
-  c.fillRect(-202,-200,404,420);
+  c.fillRect(-202,-200,404,460);
   let seed=p.id*5551+7;
   for(let u=-197;u<199;u+=1.3){
    seed=seed*16807%2147483647;
    let j=seed/2147483647;
    c.fillStyle=j>.35?'#2a0d0413':'#ffce820e';
-   c.fillRect(u,Math.sqrt(39601-u*u)-2,.6+3*j,12)
+   c.fillRect(u,Math.sqrt(39601-u*u)-2,.6+3*j,3+rim/depth)
   }
   c.restore();
   // Oiled face with a rounded lip and a grazing highlight on the light side.
@@ -119,19 +165,27 @@ function placePrize(c,p,im,board,x,y,mode,strength=100){
   c.restore()
  }
  if(fit){
-  const [mx,my,rad]=fit,scale=(showWood?(pizza?190:187):194)/rad*(p.scale||100)/100;
+  // Tilt the support, never stretch a photographed dish. The two fits use distinct centres.
+  const tall=showWood&&p.id>=44&&p.id<=49;
+  const [mx,my,rad]=showWood&&!tall?fit:fit.slice(5);
+  const relief=showWood&&!tall?fit[4]:0;
+  const scale=(tall?161:showWood?(pizza?188:187):189)/rad*(p.scale||100)/100;
   const offX=(p.moveX||0)*.62,offY=(p.moveY||0)*.62;
   const lift=plate?1.26:pizza?.58:p.id>=44&&p.id<=49?1.36:category==='sety'?1:.87;
-  c.translate(offX,offY+(showWood?-5:-1));
-  c.scale(scale,scale*(pizza?.942:plate?.935:.967));
-  const draw=()=>c.drawImage(im,-mx,-my,540,720);
-  // The key light is above and to the left. Higher servings cast longer, softer shadows.
-  if(amount){
-   cast(.32,18*lift+4,8*lift,14*lift,true);draw();
-   cast(.51,9*lift+2,5.1*lift,8.5*lift);draw();
-   cast(.56,5.2,1.3,3.3);draw();
+  c.translate(offX,offY-relief*.44*scale-(tall?21:0));
+  c.scale(scale,scale);
+  if(amount&&im.shade){
+   c.save();
+   const h=lift*(tall?1.12:1);
+   c.globalAlpha=Math.min(1,amount);
+   c.drawImage(im.shade,-mx-40,-my-40+(h-1)*5,620,800);
+   if(amount>1){
+    c.globalAlpha=amount-1;
+    c.drawImage(im.shade,-mx-40,-my-40+(h-1)*5,620,800)
+   }
+   c.restore()
   }
-  cast(.72,2.15,.45,1.25);draw()
+  c.drawImage(im,-mx,-my,540,720)
  }else{
   const side=Math.min(im.width,im.height)*100/p.zoom;
   disk(c,0,0,190);c.fillStyle='#9b4f1f';
@@ -210,6 +264,7 @@ function render(canvas,s,paper,brand,imgs,board){
   let cy=[698,688,680][i];placePrize(c,p,imgs[i],board,x,cy,s.serving,s.shadow);
   zone('photo'+i,x-197,cy-190,394,380,'pic');
   let ax=x+[69,36,81][i],ay=y+48,k=[1.06,1.05,1.19][i];
+  if(s.serving!=='bare'&&!usePhoto(p)&&autoFit[p.id])k+=p.id>=44&&p.id<=49?-.13:Math.max(0,.91-(p.depth||autoFit[p.id][3])/100)*1.45;
   pen('M0 0 Q14 19 0 39 M-4 28 L0 40 L10 33',ax,ay,k,ink,3.2)
  });
  brush(627,941,486,78,-.045,'#d45100');c.save();c.translate(627,943);c.rotate(-.045);letters(t.action,0,0,50,406,white);c.restore();

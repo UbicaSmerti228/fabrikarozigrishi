@@ -40,18 +40,27 @@ function choose(i){
 function custom(i,item,blank=false){
  const p=blank?{name:'',img:'',size:'',x:50,y:50,zoom:100}:{...(item||s.products[i])};
  const sizes=byId(p.id)?.[3]||[];
- modal('Настроить приз','<div class="selectedItem"><div id="crop" style="width:118px;height:118px;overflow:hidden;border-radius:50%;background:#f4f4f5;flex:none"><canvas id="sample" width="270" height="270" style="width:100%"></canvas></div><div><label class="button upload">'+icon('upload')+'Загрузить фото<input type="file" id="upload" accept="image/png,image/webp,image/jpeg"></label><p class="muted">JPG, PNG или WebP</p></div></div><label>Название приза<input maxlength="60" id="productName" value="'+esc(p.name)+'"></label>'+(sizes.length?'<label>Размер пиццы<select id="size">'+sizes.map(v=>'<option '+(p.size===v?'selected':'')+'>'+v+'</option>').join('')+'</select></label>':'')+'<div id="settings"></div><p class="alert" id="error"></p><div class="actions"><button class="button" id="other">Открыть меню</button><button class="button primary" id="apply">Применить</button></div>');
+ modal('Настроить приз','<div class="selectedItem"><div id="crop" style="width:min(37vw,178px);height:min(37vw,178px);overflow:hidden;border-radius:50%;background:#f4f4f5;flex:none"><canvas id="sample" width="270" height="270" style="width:100%"></canvas></div><div><label class="button upload">'+icon('upload')+'Загрузить фото<input type="file" id="upload" accept="image/png,image/webp,image/jpeg"></label><p class="muted">JPG, PNG или WebP</p></div></div><label>Название приза<input maxlength="60" id="productName" value="'+esc(p.name)+'"></label>'+(sizes.length?'<label>Размер пиццы<select id="size">'+sizes.map(v=>'<option '+(p.size===v?'selected':'')+'>'+v+'</option>').join('')+'</select></label>':'')+'<div id="sourceMode"></div><div id="settings"></div><p class="alert" id="error"></p><div class="actions"><button class="button" id="other">Открыть меню</button><button class="button primary" id="apply">Применить</button></div>');
  const sample=$('#sample'),apply=$('#apply'),err=$('#error');
  let stamp=0;
- function isDish(){return !p.img&&!!autoFit[p.id]}
+ function isDish(){return !usePhoto(p)&&!!autoFit[p.id]}
  function controls(){
   const auto=isDish();
   $('#crop').classList.toggle('live',auto);
   const controlList=auto?[['Масштаб','dishSize',p.scale||100,65,112],['По горизонтали','moveX',p.moveX||0,-40,40],['По вертикали','moveY',p.moveY||0,-40,40]]:
   [['Масштаб','zoom',p.zoom,100,210],['По горизонтали','x',p.x,0,100],['По вертикали','y',p.y,0,100]];
+  const source=$('#sourceMode');
+  source.innerHTML='';
+  if(!p.img&&autoFit[p.id]){
+   source.innerHTML='<div class="serving"><button type="button" id="cutout" aria-pressed="'+auto+'">Блюдо</button><button type="button" id="photoOriginal" aria-pressed="'+!auto+'">Исходное фото</button></div>';
+   $('#cutout').onclick=()=>{p.original=false;controls();crop()};
+   $('#photoOriginal').onclick=()=>{p.original=true;controls();crop()};
+   if(auto&&s.serving!=='bare'&&!['salaty','wok'].includes(byId(p.id)[2]))
+    controlList.push(['Ракурс доски','depth',p.depth||autoFit[p.id][3],55,100])
+  }
   $('#settings').innerHTML=controlList.map(args=>range(...args)).join('')+'<button class="link" id="center" style="margin-top:16px">'+icon('reset')+(auto?'Вернуть авторасстановку':'Сбросить кадрирование')+'</button>';
-  $('#center').onclick=()=>{Object.assign(p,{scale:100,moveX:0,moveY:0,zoom:100,x:50,y:50});controls();crop()};
-  for(let [,k] of controlList)$('#'+k).oninput=e=>{p[k==='dishSize'?'scale':k]=+e.target.value;e.target.nextElementSibling.textContent=p[k]+'%';crop()}
+  $('#center').onclick=()=>{Object.assign(p,{scale:100,moveX:0,moveY:0,depth:null,...(p.img?{zoom:100,x:50,y:50}:photoCrop(p.id))});controls();crop()};
+  for(let [,k] of controlList)$('#'+k).oninput=e=>{p[k==='dishSize'?'scale':k]=+e.target.value;e.target.nextElementSibling.textContent=e.target.value+'%';crop()}
  }
  async function crop(){
   if(!p.id&&!p.img)return;

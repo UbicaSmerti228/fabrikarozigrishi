@@ -33,3 +33,5 @@ body.large header,body.large aside,body.large #targets{display:none}body.large m
 .serving{display:flex;padding:4px;background:#f2f2f4;border-radius:12px;gap:4px}.serving button{flex:1;padding:9px 5px;border-radius:9px;color:#686972;font-size:.94rem;font-weight:600}.serving button[aria-pressed=true]{background:white;box-shadow:0 1px 5px #17182917;color:var(--ink)}.serving button:hover{color:#dc530a}
 #crop.live{border-radius:8px!important;background-color:#ffb065!important}.actions .button{padding-left:9px;padding-right:9px}
 @media(min-width:801px) and (max-width:1399px){#panel h2{font-size:1.09rem}#panel .link{font-size:.84rem}}
+
+#sourceMode:not(:empty){margin:14px 0 18px}.selectedItem .upload{max-width:100%;white-space:normal;text-align:center;padding:8px 12px}.selectedItem>div+div{min-width:0}
