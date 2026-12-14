@@ -119,12 +119,12 @@ function custom(i,item,blank=false){
  }
  async function crop(){
   if(!p.id&&!p.img)return;
-  const now=++stamp,auto=isDish(),[m,paper,[board]]=await Promise.all([dish(p),surface(),core]);
+  const now=++stamp,auto=isDish(),[m,[paper,board]]=await Promise.all([dish(p),core]);
   if(now!==stamp)return;
   let ctx=sample.getContext('2d');ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,270,270);
   if(auto){
-   if(s.scene==='wood')ctx.drawImage(paper,0,paper.height*.32,paper.width*.36,paper.height*.36,0,0,270,270);else ctx.drawImage(paper,90,120,160,160,0,0,270,270);ctx.setTransform(.60,0,0,.60,135,135);
-   placePrize(ctx,p,m,board,0,0,s.serving,s.shadow,s.scene==='wood')
+   ctx.drawImage(paper,90,120,160,160,0,0,270,270);ctx.setTransform(.60,0,0,.60,135,135);
+   placePrize(ctx,p,m,board,0,0,s.serving,s.shadow)
   }else{
    const w=m.width,h=m.height,d=Math.min(w,h)*100/p.zoom;
    ctx.drawImage(m,(w-d)*p.x/100,(h-d)*p.y/100,d,d,0,0,270,270)

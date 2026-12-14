@@ -24,20 +24,11 @@ $$('[data-icon]').forEach(n=>n.insertAdjacentHTML('afterbegin',icon(n.dataset.ic
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 let s=initial(),undo=[],redo=[],tab='prizes',zoom=1,timeout,revision=0,ready,group='',last=0;
 const storage='fabrika.v1',panel=$('#panel'),dialog=$('#modal'),cache=new Map();
-try{let stored=JSON.parse(localStorage.getItem(storage));if(stored?.products?.length===3)s=stored}catch{}
-// Adopt the new scene only for uncustomised legacy colours.
-function selectScene(scene){
- if(scene===s.scene)return;
- const palettes=s.palettes??={};
- palettes[s.scene]={ink:s.ink,accent:s.accent};
- const {ink,accent}=initial();
- Object.assign(s,{scene},palettes[scene]??(scene==='wood'?{ink,accent}:{ink:'#25100a',accent:'#bf4306'}))
-}
-if(!s.scene){
- s.scene='paper';
- if(!s.theme&&s.ink==='#25100a'&&s.accent==='#bf4306')selectScene('wood')
-}
-const surface=()=>load(s.scene==='wood'?'walnut.png':'paper.png');
+try{let stored=JSON.parse(localStorage.getItem(storage));if(stored?.products?.length===3){
+ s=stored;
+ if(s.scene==='wood')Object.assign(s,s.palettes?.paper??{ink:initial().ink,accent:initial().accent});
+ delete s.scene;delete s.palettes
+}}catch{}
 function load(url){
  if(!cache.has(url))cache.set(url,new Promise((resolve,reject)=>{let im=new Image();im.onload=()=>resolve(im);im.onerror=()=>{cache.delete(url);reject(Error(url))};im.src=url}));
  return cache.get(url)
@@ -60,13 +51,13 @@ function adjustedMask(mask,strokes){
 }
 
 const dishes=new Map();
-const maskUrl=p=>'masks/'+p.id+'.png?v=6';
+const maskUrl=p=>'masks/'+p.id+'.png?v=7';
 async function dish(p){
  if(usePhoto(p)||!autoFit[p.id])return load(photo(p));
  const strokes=p.strokes?.length?JSON.stringify(p.strokes):'';
  const key=p.id+':'+strokes;
  if(!dishes.has(key)){
-  if(dishes.size>=7)dishes.delete(dishes.keys().next().value);
+  if(dishes.size>=12)dishes.delete(dishes.keys().next().value);
   dishes.set(key,Promise.all([load(photo(p)),load(maskUrl(p))]).then(([image,mask])=>{
    const matte=strokes?adjustedMask(mask,JSON.parse(strokes)):mask;
    return makeDish(image,matte,document.createElement('canvas'))
@@ -74,10 +65,10 @@ async function dish(p){
  }
  return dishes.get(key)
 }
-const core=Promise.all([load('board.png'),load('brand.png').then(im=>brandLayer(im,document.createElement('canvas'))),document.fonts.load('700 100px Poster','РОЗЫГРЫШ')]);
+const core=Promise.all([load('paper.png'),load('board.png'),load('brand.png').then(im=>brandLayer(im,document.createElement('canvas'))),document.fonts.load('700 100px Poster','РОЗЫГРЫШ')]);
 function paint(){
  const r=++revision;$('#download').disabled=true;
- ready=Promise.all([surface(),core,...s.products.map(dish)]).then(([paper,[board,logo],...images])=>{
+ ready=Promise.all([core,...s.products.map(dish)]).then(([[paper,board,logo],...images])=>{
   if(r!==revision)return;
   const zones=render($('#canvas'),s,paper,logo,images,board);
   $('#targets').innerHTML=zones.map(({key,x,y,w,h,kind})=>'<button class="zone '+kind+'" data-key="'+key+'" title="'+(keys[key]||({logo:'Размер логотипа',date:'Дата итогов'})[key]||(kind==='pic'?'Выбрать приз ':'Название приза ')+(+key.slice(-1)+1))+'" style="left:'+x/12.54+'%;top:'+y/12.54+'%;width:'+w/12.54+'%;height:'+h/12.54+'%"></button>').join('');
@@ -136,15 +127,14 @@ function side(){
   $$('[data-text]').forEach(el=>el.oninput=()=>{const k=el.dataset.text;change(()=>s.text[k]=el.value.split('\n').slice(0,2).join('\n'),k,false)});
   $('#resetText').onclick=()=>change(()=>s.text=initial().text)
  }else{
-  panel.innerHTML='<h2>Дизайн афиши</h2><label>Оформление</label><div class="serving"><button data-scene="wood">Кино</button><button data-scene="paper">Классика</button></div><label>Подача блюд</label><div class="serving"><button data-style="board">На досках</button><button data-style="bare">На фоне</button></div>'+range('Интенсивность теней','shadowPower',s.shadow??100,0,150)+(s.scene==='paper'?'<hr><label>Цвет фона</label><div class="swatches">'+themes.map(([label,col],i)=>'<button aria-label="'+label+'" title="'+label+'" data-theme="'+i+'" style="background:'+col+'" class="'+(s.theme===i?'chosen':'')+'"></button>').join('')+'</div>':'')+'<hr><div class="row"><b>Основной текст</b><input type="color" class="color" aria-label="Основной текст" id="ink" value="'+s.ink+'"></div><div class="row"><b>Цвет подзаголовка</b><input type="color" class="color" aria-label="Цвет подзаголовка" id="accent" value="'+s.accent+'"></div><hr><h3>Логотип</h3>'+range('Размер','logoSize',s.logo,65,123)+'<hr><h3>Положение блюд</h3><div class="stack">'+s.products.map((p,i)=>'<button class="pick" data-crop="'+i+'">'+thumb(p)+'<span class="itemtext"><small>'+(i+1)+' место</small><b>'+esc(title(p))+'</b></span>'+icon('chevron')+'</button>').join('')+'</div><hr><button id="resetDesign" class="button full">'+icon('reset')+'Сбросить оформление</button>';
-  $$('[data-scene]').forEach(el=>{el.setAttribute('aria-pressed',el.dataset.scene===s.scene);el.onclick=()=>change(()=>selectScene(el.dataset.scene))});
+  panel.innerHTML='<h2>Дизайн афиши</h2><label>Подача блюд</label><div class="serving"><button data-style="board">На досках</button><button data-style="bare">На фоне</button></div>'+range('Интенсивность теней','shadowPower',s.shadow??100,0,150)+'<hr><label>Цвет фона</label><div class="swatches">'+themes.map(([label,col],i)=>'<button aria-label="'+label+'" title="'+label+'" data-theme="'+i+'" style="background:'+col+'" class="'+(s.theme===i?'chosen':'')+'"></button>').join('')+'</div><hr><div class="row"><b>Основной текст</b><input type="color" class="color" aria-label="Основной текст" id="ink" value="'+s.ink+'"></div><div class="row"><b>Цвет подзаголовка</b><input type="color" class="color" aria-label="Цвет подзаголовка" id="accent" value="'+s.accent+'"></div><hr><h3>Логотип</h3>'+range('Размер','logoSize',s.logo,65,123)+'<hr><h3>Положение блюд</h3><div class="stack">'+s.products.map((p,i)=>'<button class="pick" data-crop="'+i+'">'+thumb(p)+'<span class="itemtext"><small>'+(i+1)+' место</small><b>'+esc(title(p))+'</b></span>'+icon('chevron')+'</button>').join('')+'</div><hr><button id="resetDesign" class="button full">'+icon('reset')+'Сбросить оформление</button>';
   $$('[data-style]').forEach(el=>{el.setAttribute('aria-pressed',el.dataset.style===(s.serving||'board'));el.onclick=()=>change(()=>s.serving=el.dataset.style)});
   $$('[data-theme]').forEach(el=>el.onclick=()=>change(()=>s.theme=+el.dataset.theme));
   for(let k of ['ink','accent'])$('#'+k).oninput=e=>change(()=>s[k]=e.target.value,k,false);
   $('#shadowPower').oninput=e=>{e.target.nextElementSibling.textContent=e.target.value+'%';change(()=>s.shadow=+e.target.value,'shadow',false)};
   $('#logoSize').oninput=e=>{e.target.nextElementSibling.textContent=e.target.value+'%';change(()=>s.logo=+e.target.value,'logo',false)};
   $$('[data-crop]').forEach(el=>el.onclick=()=>custom(+el.dataset.crop));
-  $('#resetDesign').onclick=()=>change(()=>{delete s.palettes;for(let k of ['scene','theme','ink','accent','logo','serving','shadow'])s[k]=initial()[k]})
+  $('#resetDesign').onclick=()=>change(()=>{for(let k of ['theme','ink','accent','logo','serving','shadow'])s[k]=initial()[k]})
  }
 }
 function move(i,j){change(()=>s.products.splice(j,0,s.products.splice(i,1)[0]))}
