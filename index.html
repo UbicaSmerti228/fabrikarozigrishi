@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#ffffff">
+<title>Конструктор розыгрышей • Фабрика Суши</title>
+<link rel="icon" href="brand.png"><link rel="stylesheet" href="style.css"></head>
+<body>
+<header><div class="brand"><img src="brand.png" alt="Фабрика Суши"></div><i class="divider"></i><h1>Конструктор розыгрышей</h1>
+<span id="saved" title="Черновик сохраняется только в этом браузере"></span>
+<div class="tools"><button id="undo" class="icon" title="Отменить (Ctrl+Z)" aria-label="Отменить" data-icon="undo"></button><button id="redo" class="icon" title="Повторить (Ctrl+Shift+Z)" aria-label="Повторить" data-icon="redo"></button></div>
+<i class="divider right"></i>
+<button id="caption" class="button" data-icon="file"><span>Текст поста</span></button>
+<button id="download" class="button primary" data-icon="download"><span>Скачать <b>PNG</b></span></button></header>
+<main>
+<section id="studio" aria-label="Макет афиши">
+<div id="space"><div id="art"><canvas id="canvas" width="1600" height="1600" aria-label="Афиша розыгрыша"></canvas><div id="targets"></div></div></div>
+<div class="zoom"><button class="icon" id="minus" data-icon="minus" aria-label="Уменьшить"></button><button id="scale" title="Подогнать под экран">100%</button><button class="icon" id="plus" data-icon="plus" aria-label="Увеличить"></button><i class="divider"></i><button class="icon" id="full" title="Посмотреть целиком" aria-label="Полноэкранный просмотр" data-icon="expand"></button></div>
+</section>
+<aside>
+<nav><button class="active" data-tab="prizes" data-icon="gift">Призы</button><button data-tab="text" data-icon="type">Текст</button><button data-tab="design" data-icon="palette">Дизайн</button></nav>
+<section id="panel"></section>
+</aside>
+</main>
+<dialog id="modal"></dialog>
+<div id="toast" role="status"></div>
+<script src="menu.js"></script><script src="fit.js"></script><script src="draw.js"></script><script src="app.js"></script><script src="prizes.js"></script>
+</body></html>
